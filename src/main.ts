@@ -13,9 +13,6 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.FIT,
   },
   scene: [PreloadScene, GameScene],
-  physics: {
-    default: 'arcade'
-  }
 };
 
 new Phaser.Game(config);
