@@ -6,12 +6,38 @@ export class Knife extends Phaser.GameObjects.Sprite {
     scene.add.existing(this);
   }
 
-  throw(to: number, onComplete: () => void): void {
-    this.scene.tweens.add({
-      targets: this,
-      y: to,
-      duration: 100,
-      onComplete
+  /**
+   * Метание ножа.
+   * Метод запускает нож в направление переданного вектора.
+   */
+  throw({ x, y }: Phaser.Math.Vector2): Promise<Phaser.Tweens.Tween> {
+    return new Promise(onComplete => {
+      this.scene.tweens.add({
+        targets: this,
+        duration: 100,
+        x,
+        y,
+        onComplete
+      });
+    });
+  }
+
+  /**
+   * Рекошет ножа.
+   * Необходим для визуализации неудачного попадания игрока
+   */
+  ricochet({ x, y }: Phaser.Math.Vector2): Promise<Phaser.Tweens.Tween> {
+    return new Promise(onComplete => {
+      const direction = Phaser.Math.RND.sign();
+
+      this.scene.tweens.add({
+        targets: this,
+        rotation: Phaser.Math.FloatBetween(Math.PI * direction, Math.PI * direction * 2),
+        duration: 800,
+        y,
+        x,
+        onComplete
+      });
     });
   }
 }
