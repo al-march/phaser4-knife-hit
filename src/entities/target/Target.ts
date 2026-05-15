@@ -13,10 +13,18 @@ export class Target extends Phaser.GameObjects.Container {
     this.sprite = scene.add.image(0, 0, 'target');
     this.sprite.setOrigin(0.5);
     this.add(this.sprite);
-
     scene.add.existing(this);
 
-    this.scene.tweens.add({
+    this.setScale(0);
+
+    scene.tweens.add({
+      targets: this,
+      scale: [0, 1],
+      ease: 'Back.easeOut',
+      duration: 400,
+    });
+
+    scene.tweens.add({
       targets: this,
       rotation: Math.PI * 2,
       duration: 4000,
