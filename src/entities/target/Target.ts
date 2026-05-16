@@ -1,11 +1,24 @@
 import Phaser from 'phaser';
-import type { Knife } from "../knife/Knife";
+import { Knife } from "../knife/Knife";
 
 const MIN_ANGLE_DISTANCE = Phaser.Math.DegToRad(12);
+
+export const StickKnifeResult = {
+  // Нож воткнулся
+  STICK: 'STICK',
+  // Рекошет ножа
+  RICOCHET: 'RICOCHET',
+  // Взрыв цели
+  EXPLODE: 'EXPLODE',
+} as const;
+
+export type StickKnifeResult = keyof typeof StickKnifeResult;
 
 export class Target extends Phaser.GameObjects.Container {
   public sprite: Phaser.GameObjects.Image;
   private stuckAngles: number[] = [];
+  private health = 4;
+  private rotationTween: Phaser.Tweens.Tween;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y);
@@ -24,7 +37,7 @@ export class Target extends Phaser.GameObjects.Container {
       duration: 400,
     });
 
-    scene.tweens.add({
+    this.rotationTween = scene.tweens.add({
       targets: this,
       rotation: Math.PI * 2,
       duration: 4000,
@@ -37,7 +50,7 @@ export class Target extends Phaser.GameObjects.Container {
    * Втыкаем нож в цель.
    * Вернет true если все ОК, в противном случае переданный нож попал в другой нож
    */
-  stickKnife(knife: Knife): boolean {
+  async stickKnife(knife: Knife): Promise<StickKnifeResult> {
     const worldX = knife.x;
     const worldY = knife.y;
 
@@ -50,7 +63,7 @@ export class Target extends Phaser.GameObjects.Container {
     );
 
     if (this.checkCollisions(localAngle)) {
-      return false;
+      return StickKnifeResult.RICOCHET;
     }
 
     // Если место свободно, сохраняем угол и прикрепляем нож
@@ -71,7 +84,13 @@ export class Target extends Phaser.GameObjects.Container {
     knife.setPosition(localPos.x, localPos.y);
     // Выставляем спрайт цели над всеми ножами
     this.bringToTop(this.sprite);
-    return true;
+
+    this.health -= 1;
+    if (this.health <= 0) {
+      await this.explode();
+      return StickKnifeResult.EXPLODE;
+    }
+    return StickKnifeResult.STICK;
   }
 
   // Проверяем, нет ли ножей под углом knifeAngle
@@ -91,5 +110,51 @@ export class Target extends Phaser.GameObjects.Container {
       }
     }
     return false;
+  }
+
+  async explode(): Promise<void> {
+    this.sprite.destroy();
+    this.rotationTween.destroy();
+
+    this.add([
+      this.scene.add.sprite(0, 0, 'target1'),
+      this.scene.add.sprite(0, 0, 'target2'),
+      this.scene.add.sprite(0, 0, 'target3'),
+    ]);
+
+    const promises = this.list.map((child: any) => new Promise(res => {
+      const { height, width } = this.scene.scale;
+
+      // Желаемые экранные координаты (без учета поворота)
+      const screenX = Phaser.Math.Between(-width * 0.4, width * 0.4);
+      const screenY = height / 2;
+
+      // Магическая компенсация поворота контейнера (this)
+      const angle = this.rotation;
+      const targetX = screenX * Math.cos(angle) + screenY * Math.sin(angle);
+      const fallY = -screenX * Math.sin(angle) + screenY * Math.cos(angle);
+      const duration = Phaser.Math.FloatBetween(600, 800);
+      const direction = Phaser.Math.RND.sign();
+
+      this.scene.tweens.add({
+        targets: child,
+        rotation: Phaser.Math.FloatBetween(1, 3) * direction,
+        duration
+      });
+
+      this.scene.tweens.add({
+        targets: child,
+        x: targetX,
+        y: fallY,
+        duration: Phaser.Math.FloatBetween(600, 800),
+        ease: 'Back.easeIn', // Ускорение при падении
+        onComplete: () => {
+          child.destroy();
+          res(null);
+        }
+      });
+    }));
+
+    await Promise.all(promises);
   }
 }

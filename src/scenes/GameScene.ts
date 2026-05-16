@@ -28,11 +28,7 @@ export class GameScene extends Phaser.Scene {
     // Явно выставляем true, т.к. при рестарте сцены значение может остаться старым
     this.canThrow = true;
 
-    const { width, height } = this.scale;
-
-    // target в центре, чуть выше к верхней части экрана
-    this.target = new Target(this, width * 0.5, height * 0.35);
-
+    this.prepareTarget();
     this.prepareKnife();
 
     this.input.on('pointerdown', () => {
@@ -57,33 +53,49 @@ export class GameScene extends Phaser.Scene {
    * Втыкаем нож
    * Вернет true если все ОК, в противном случае нож попал на другой нож
    */
-  stickKnife(): Promise<boolean> {
-    return new Promise(resolve => {
-      // Нож воткнулся, играем дальше
-      if (this.target.stickKnife(this.knife)) {
+  async stickKnife(): Promise<boolean> {
+    // Нож воткнулся, играем дальше
+    const success = await this.target.stickKnife(this.knife);
+
+    switch (success) {
+      case "STICK":
         this.cameras.main.shake(50, 0.01);
-        resolve(true);
-        return;
-      }
-
-      // Нож попал в другой нож, показываем рекошет
-      const { width, height } = this.scale;
-      // Рассчитываем точные границы в пикселях
-      const minX = width * 0.2; // 20% от ширины
-      const maxX = width * 0.8; // 80% от ширины
-
-      const point = new Phaser.Math.Vector2(
-        Phaser.Math.FloatBetween(minX, maxX),
-        height + this.knife.height * 2
-      );
-      this.knife.ricochet(point)
-        .then(() => {
-          resolve(false);
-        });
-    });
+        return true;
+      case "RICOCHET":
+        await this.ricochetKnife();
+        return false;
+      case "EXPLODE":
+        this.prepareTarget();
+        return false;
+    }
   }
 
-  // Создаем новый нож, готовый к броску
+  async ricochetKnife() {
+    // Нож попал в другой нож, показываем рекошет
+    const { width, height } = this.scale;
+    // Рассчитываем точные границы в пикселях
+    const minX = width * 0.2; // 20% от ширины
+    const maxX = width * 0.8; // 80% от ширины
+
+    const point = new Phaser.Math.Vector2(
+      Phaser.Math.FloatBetween(minX, maxX),
+      height + this.knife.height * 2
+    );
+    await this.knife.ricochet(point);
+  }
+
+  /**
+   * Создаем новую цель
+   */
+  prepareTarget() {
+    const { width, height } = this.scale;
+    // target в центре, чуть выше к верхней части экрана
+    this.target = new Target(this, width * 0.5, height * 0.35);
+  }
+
+  /**
+   * Создаем новый нож, готовый к броску
+   */
   prepareKnife() {
     const { width, height } = this.scale;
     // knife по центру снизу
