@@ -16,9 +16,9 @@ export type StickKnifeResult = keyof typeof StickKnifeResult;
 
 export class Target extends Phaser.GameObjects.Container {
   public sprite: Phaser.GameObjects.Image;
-  private stuckAngles: number[] = [];
-  private health = 4;
-  private rotationTween: Phaser.Tweens.Tween;
+  protected stuckAngles: number[] = [];
+  protected health = 4;
+  protected movementTween?: Phaser.Tweens.Tween;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y);
@@ -30,6 +30,7 @@ export class Target extends Phaser.GameObjects.Container {
 
     this.setScale(0);
 
+    // Анимируем появление цели
     scene.tweens.add({
       targets: this,
       scale: [0, 1],
@@ -37,13 +38,7 @@ export class Target extends Phaser.GameObjects.Container {
       duration: 400,
     });
 
-    this.rotationTween = scene.tweens.add({
-      targets: this,
-      rotation: Math.PI * 2,
-      duration: 4000,
-      repeat: -1,
-      ease: 'Linear'
-    });
+    this.initMovementTween();
   }
 
   /**
@@ -51,13 +46,11 @@ export class Target extends Phaser.GameObjects.Container {
    * Вернет true если все ОК, в противном случае переданный нож попал в другой нож
    */
   async stickKnife(knife: Knife): Promise<StickKnifeResult> {
-    const worldX = knife.x;
-    const worldY = knife.y;
-
     // Переводим мировые координаты ножа в локальные координаты контейнера
-    const localPos = this.getLocalPoint(worldX, worldY);
-    // Считаем локальный угол ножа относительно центра мишени (0, 0)
-    // Phaser.Math.Angle.Normalize Angle возвращает угол от 0 до 2*PI
+    const localPos = this.getLocalPoint(knife.x, knife.y);
+    // Считаем локальный угол ножа относительно центра мишени (0, 0) - в контейнере центр мишени всегда будет координата (0, 0)
+    // Phaser.Math.Angle.Normalize Angle возвращает угол от 0 до 2*PI (или от 0 до 360 градусов.
+    // Нормализация необходима чтобы угол всегда был положителен: так проще считать столкновения с другими ножами.
     const localAngle = Phaser.Math.Angle.Normalize(
       Phaser.Math.Angle.Between(0, 0, localPos.x, localPos.y)
     );
@@ -66,56 +59,60 @@ export class Target extends Phaser.GameObjects.Container {
       return StickKnifeResult.RICOCHET;
     }
 
+    this.health -= 1;
+    if (this.health <= 0) {
+      await Promise.all([
+        // Запускаем нож дальше
+        knife.throw(new Phaser.Math.Vector2(knife.x, 0 - knife.height)),
+        this.explode()
+      ]);
+      // Не забываем освободить ресурсы, иначе память на нож будет занята до конца сессии
+      knife.destroy();
+      return StickKnifeResult.EXPLODE;
+    }
+
     // Если место свободно, сохраняем угол и прикрепляем нож
     this.stuckAngles.push(localAngle);
-
-    // Поворачиваем нож остриём к центру (в локальных координатах контейнера)
-    const angleToCenter = Phaser.Math.Angle.Between(
-      localPos.x,
-      localPos.y,
-      0,
-      0
-    );
-    // Корректируем на Math.PI / 2, так как спрайт ножа изначально смотрит вверх
-    knife.setRotation(angleToCenter + Math.PI / 2);
 
     // Добавляем в контейнер и позиционируем
     this.add(knife);
     knife.setPosition(localPos.x, localPos.y);
+    knife.setRotation(localAngle - Math.PI / 2);
     // Выставляем спрайт цели над всеми ножами
     this.bringToTop(this.sprite);
-
-    this.health -= 1;
-    if (this.health <= 0) {
-      await this.explode();
-      return StickKnifeResult.EXPLODE;
-    }
     return StickKnifeResult.STICK;
   }
 
-  // Проверяем, нет ли ножей под углом knifeAngle
-  checkCollisions(knifeAngle: number) {
+  /**
+   * Проверяем, не занят ли переданный угол на цели Target
+   */
+  checkCollisions(currentAngle: number) {
     for (const stuckAngle of this.stuckAngles) {
       // Находим кратчайшее расстояние между двумя углами на окружности
       const angleDiff = Phaser.Math.Angle.ShortestBetween(
-        Phaser.Math.RadToDeg(knifeAngle),
+        Phaser.Math.RadToDeg(currentAngle),
         Phaser.Math.RadToDeg(stuckAngle)
       );
 
       const radDiff = Math.abs(Phaser.Math.DegToRad(angleDiff));
 
       if (radDiff < MIN_ANGLE_DISTANCE) {
-        // Рядом уже есть нож, возвращаем false (нож должен отскочить)
+        // Попали ножом в уже занятый угол, нож должен отскочить
         return true;
       }
     }
     return false;
   }
 
+  /**
+   * Визуально "взрываем" цель, подсказывая игроку об успешном прохождении уровня
+   */
   async explode(): Promise<void> {
     this.sprite.destroy();
-    this.rotationTween.destroy();
+    // Останавлием
+    this.movementTween?.destroy();
 
+    // Заменяем спрайт цели на 3 заранее нарезанных спрайта
     this.add([
       this.scene.add.sprite(0, 0, 'target1'),
       this.scene.add.sprite(0, 0, 'target2'),
@@ -126,7 +123,7 @@ export class Target extends Phaser.GameObjects.Container {
       const { height, width } = this.scene.scale;
 
       // Желаемые экранные координаты (без учета поворота)
-      const screenX = Phaser.Math.Between(-width * 0.4, width * 0.4);
+      const screenX = Phaser.Math.Between(-width / 2, width / 2);
       const screenY = height / 2;
 
       // Магическая компенсация поворота контейнера (this)
@@ -139,6 +136,7 @@ export class Target extends Phaser.GameObjects.Container {
       this.scene.tweens.add({
         targets: child,
         rotation: Phaser.Math.FloatBetween(1, 3) * direction,
+        alpha: 0,
         duration
       });
 
@@ -156,5 +154,19 @@ export class Target extends Phaser.GameObjects.Container {
     }));
 
     await Promise.all(promises);
+    this.destroy();
+  }
+
+  /**
+   * Запускаем анимацию движения цели (обычно, кручение вокруг оси)
+   */
+  protected initMovementTween(): void {
+    this.movementTween = this.scene.tweens.add({
+      targets: this,
+      rotation: Math.PI * 2,
+      duration: 4000,
+      repeat: -1,
+      ease: 'Linear'
+    });
   }
 }
