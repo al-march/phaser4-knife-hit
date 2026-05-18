@@ -40,8 +40,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    // Явно выставляем true, т.к. при рестарте сцены значение может остаться старым
+    // Явно выставляем значения по умолчанию,
+    // т.к. при рестарте сцены значение может остаться старым
     this.canThrow = true;
+    this.level = 0;
 
     this.prepareTarget();
     this.prepareKnife();
@@ -81,10 +83,7 @@ export class GameScene extends Phaser.Scene {
         await this.ricochetKnife();
         return false;
       case "EXPLODE":
-        this.level += 1;
-        if (this.level > TARGETS.length - 1) {
-          this.level = 0;
-        }
+        this.nextLevel();
         this.prepareTarget();
         return false;
     }
@@ -120,5 +119,12 @@ export class GameScene extends Phaser.Scene {
     const { width, height } = this.scale;
     // knife по центру снизу
     this.knife = new Knife(this, width * 0.5, height - 100);
+  }
+
+  nextLevel() {
+    this.level += 1;
+    if (this.level > TARGETS.length - 1) {
+      this.level = 0;
+    }
   }
 }
