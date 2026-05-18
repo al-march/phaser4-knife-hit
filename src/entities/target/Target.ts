@@ -1,29 +1,29 @@
 import Phaser from 'phaser';
 import { Knife } from "../knife/Knife";
+import { StickKnifeResult } from "./model";
+import { MIN_ANGLE_DISTANCE } from "./const";
 
-const MIN_ANGLE_DISTANCE = Phaser.Math.DegToRad(12);
 
-export const StickKnifeResult = {
-  // Нож воткнулся
-  STICK: 'STICK',
-  // Рекошет ножа
-  RICOCHET: 'RICOCHET',
-  // Взрыв цели
-  EXPLODE: 'EXPLODE',
-} as const;
-
-export type StickKnifeResult = keyof typeof StickKnifeResult;
+export interface TargetConfig {
+  texture: string;          // Главный спрайт мишени
+  shardsTextures: string[]; // Осколки для анимации взрыва (например, ['t1', 't2', 't3'])
+  health: number;           // Стартовое здоровье цели
+}
 
 export class Target extends Phaser.GameObjects.Container {
   public sprite: Phaser.GameObjects.Image;
   protected stuckAngles: number[] = [];
-  protected health = 4;
-  protected movementTween?: Phaser.Tweens.Tween;
+  protected health = 0;
+  protected config: TargetConfig;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  private movementTween?: Phaser.Tweens.BaseTween;
+
+  constructor(scene: Phaser.Scene, x: number, y: number, config: TargetConfig) {
     super(scene, x, y);
 
-    this.sprite = scene.add.image(0, 0, 'target');
+    this.config = config;
+    this.health = config.health;
+    this.sprite = scene.add.image(0, 0, this.config.texture);
     this.sprite.setOrigin(0.5);
     this.add(this.sprite);
     scene.add.existing(this);
@@ -38,7 +38,21 @@ export class Target extends Phaser.GameObjects.Container {
       duration: 400,
     });
 
-    this.initMovementTween();
+    this.movementTween = this.initMovementTween();
+  }
+
+  /**
+   * Запускаем анимацию движения цели (обычно, кручение вокруг оси)
+   * Переопределим этот метод в наследниках для изменения характера кручения.
+   */
+  protected initMovementTween(): Phaser.Tweens.BaseTween {
+    return this.scene.tweens.add({
+      targets: this,
+      rotation: Math.PI * 2,
+      duration: 4000,
+      repeat: -1,
+      ease: 'Linear'
+    });
   }
 
   /**
@@ -84,9 +98,83 @@ export class Target extends Phaser.GameObjects.Container {
   }
 
   /**
+   * Визуально "взрываем" цель, подсказывая игроку об успешном прохождении уровня
+   */
+  async explode(): Promise<void> {
+    this.sprite.destroy();
+    // Останавлием кручение цели
+    this.movementTween?.destroy();
+
+    // Заменяем спрайт цели на заранее нарезанные спрайты осколков
+    const shards = this.config.shardsTextures.map(
+      texture => this.scene.add.sprite(0, 0, texture)
+    );
+    this.add(shards);
+
+    const promises = this.list.map((child: any) => new Promise(res => {
+      const { height, width } = this.scene.scale;
+
+      // Желаемые экранные координаты (без учета поворота)
+      const screenX = Phaser.Math.Between(-width / 2, width / 2);
+      const screenY = height / 2;
+
+      // === КОМПЕНСАЦИЯ ПОВОРОТА КОНТЕЙНЕРА ===
+      // Проблема: Мы добавляем осколки внутрь контейнера (this.add(child)).
+      // Если мы просто скажем осколку лететь вниз (по оси Y), то из-за того, что
+      // сам контейнер повернут на угол `this.rotation`, для игрока осколок полетит боком или вообще вверх.
+      //
+      // Решение: Нам нужно перевести желаемый вектор падения в мировых координатах (screenX, screenY)
+      // в локальную систему координат повернутого контейнера. Для этого мы применяем формулу
+      // поворота точки на угол обратно вращению контейнера.
+      const angle = this.rotation;
+
+      // Формула поворота вектора (X, Y) на угол `angle`:
+      // targetX = X * cos(A) + Y * sin(A)
+      // targetY = -X * sin(A) + Y * cos(A)
+      // Это гарантирует, что куда бы ни была повернута мишень в момент взрыва,
+      // относительно экрана осколки всегда будут разлетаться в стороны и падать строго вниз.
+      const targetX = screenX * Math.cos(angle) + screenY * Math.sin(angle);
+      const targetY = -screenX * Math.sin(angle) + screenY * Math.cos(angle);
+      const duration = Phaser.Math.FloatBetween(600, 800);
+      const direction = Phaser.Math.RND.sign();
+
+      this.scene.tweens.add({
+        targets: child,
+        rotation: Phaser.Math.FloatBetween(1, 3) * direction,
+        alpha: 0,
+        ease: 'Back.easeIn',
+        duration
+      });
+
+      if (child instanceof Knife) {
+        child.throw(
+          new Phaser.Math.Vector2(targetX, targetY * 2 * direction),
+          duration
+        ).then(res);
+      } else {
+        this.scene.tweens.add({
+          targets: child,
+          x: targetX,
+          y: targetY,
+          duration,
+          ease: 'Back.easeIn',
+          onComplete: () => {
+            child.destroy();
+            res(null);
+          }
+        });
+      }
+
+    }));
+
+    await Promise.all(promises);
+    this.destroy();
+  }
+
+  /**
    * Проверяем, не занят ли переданный угол на цели Target
    */
-  checkCollisions(currentAngle: number) {
+  private checkCollisions(currentAngle: number) {
     for (const stuckAngle of this.stuckAngles) {
       // Находим кратчайшее расстояние между двумя углами на окружности
       const angleDiff = Phaser.Math.Angle.ShortestBetween(
@@ -102,71 +190,5 @@ export class Target extends Phaser.GameObjects.Container {
       }
     }
     return false;
-  }
-
-  /**
-   * Визуально "взрываем" цель, подсказывая игроку об успешном прохождении уровня
-   */
-  async explode(): Promise<void> {
-    this.sprite.destroy();
-    // Останавлием
-    this.movementTween?.destroy();
-
-    // Заменяем спрайт цели на 3 заранее нарезанных спрайта
-    this.add([
-      this.scene.add.sprite(0, 0, 'target1'),
-      this.scene.add.sprite(0, 0, 'target2'),
-      this.scene.add.sprite(0, 0, 'target3'),
-    ]);
-
-    const promises = this.list.map((child: any) => new Promise(res => {
-      const { height, width } = this.scene.scale;
-
-      // Желаемые экранные координаты (без учета поворота)
-      const screenX = Phaser.Math.Between(-width / 2, width / 2);
-      const screenY = height / 2;
-
-      // Магическая компенсация поворота контейнера (this)
-      const angle = this.rotation;
-      const targetX = screenX * Math.cos(angle) + screenY * Math.sin(angle);
-      const fallY = -screenX * Math.sin(angle) + screenY * Math.cos(angle);
-      const duration = Phaser.Math.FloatBetween(600, 800);
-      const direction = Phaser.Math.RND.sign();
-
-      this.scene.tweens.add({
-        targets: child,
-        rotation: Phaser.Math.FloatBetween(1, 3) * direction,
-        alpha: 0,
-        duration
-      });
-
-      this.scene.tweens.add({
-        targets: child,
-        x: targetX,
-        y: fallY,
-        duration: Phaser.Math.FloatBetween(600, 800),
-        ease: 'Back.easeIn', // Ускорение при падении
-        onComplete: () => {
-          child.destroy();
-          res(null);
-        }
-      });
-    }));
-
-    await Promise.all(promises);
-    this.destroy();
-  }
-
-  /**
-   * Запускаем анимацию движения цели (обычно, кручение вокруг оси)
-   */
-  protected initMovementTween(): void {
-    this.movementTween = this.scene.tweens.add({
-      targets: this,
-      rotation: Math.PI * 2,
-      duration: 4000,
-      repeat: -1,
-      ease: 'Linear'
-    });
   }
 }

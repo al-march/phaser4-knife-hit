@@ -1,15 +1,30 @@
 import Phaser from 'phaser';
 import { Target } from "../entities/target/Target";
 import { Knife } from "../entities/knife/Knife";
+import { Target1 } from "../entities/target/Target1";
+import { Target2 } from "../entities/target/Target2";
+import { Target3 } from "../entities/target/Target3";
+
+const TARGETS = [
+  Target1,
+  Target2,
+  Target3,
+] as const;
 
 export class GameScene extends Phaser.Scene {
   target!: Target;
   knife!: Knife;
 
+  level = 0;
+
   private canThrow = true;
 
   constructor() {
     super('GameScene');
+  }
+
+  get currentTarget() {
+    return TARGETS[this.level] ?? TARGETS[0];
   }
 
   get throwTarget(): Phaser.Math.Vector2 {
@@ -59,12 +74,17 @@ export class GameScene extends Phaser.Scene {
 
     switch (success) {
       case "STICK":
-        this.cameras.main.shake(50, 0.01);
+        this.cameras.main.shake(50, 0.02);
         return true;
       case "RICOCHET":
+        this.level = 0;
         await this.ricochetKnife();
         return false;
       case "EXPLODE":
+        this.level += 1;
+        if (this.level > TARGETS.length - 1) {
+          this.level = 0;
+        }
         this.prepareTarget();
         return false;
     }
@@ -90,7 +110,7 @@ export class GameScene extends Phaser.Scene {
   prepareTarget() {
     const { width, height } = this.scale;
     // target в центре, чуть выше к верхней части экрана
-    this.target = new Target(this, width * 0.5, height * 0.35);
+    this.target = new this.currentTarget(this, width * 0.5, height * 0.35);
   }
 
   /**

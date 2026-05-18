@@ -21,13 +21,13 @@ export class Knife extends Phaser.GameObjects.Sprite {
    * Метание ножа.
    * Метод запускает нож в направление переданного вектора.
    */
-  throw({ x, y }: Phaser.Math.Vector2): Promise<Phaser.Tweens.Tween> {
+  throw({ x, y }: Phaser.Math.Vector2, duration = 100): Promise<Phaser.Tweens.Tween> {
     this.initTween?.destroy();
 
     return new Promise(onComplete => {
       this.scene.tweens.add({
         targets: this,
-        duration: 100,
+        duration,
         x,
         y,
         onComplete
