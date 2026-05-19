@@ -71,20 +71,19 @@ export class GameScene extends Phaser.Scene {
    * Вернет true если все ОК, в противном случае нож попал на другой нож
    */
   async stickKnife(): Promise<boolean> {
-    // Нож воткнулся, играем дальше
-    const success = await this.target.stickKnife(this.knife);
+    const result = await this.target.stickKnife(this.knife);
 
-    switch (success) {
+    switch (result) {
       case "STICK":
         this.cameras.main.shake(50, 0.02);
+        return true;
+      case "EXPLODE":
+        this.nextLevel();
+        this.prepareTarget();
         return true;
       case "RICOCHET":
         this.level = 0;
         await this.ricochetKnife();
-        return false;
-      case "EXPLODE":
-        this.nextLevel();
-        this.prepareTarget();
         return false;
     }
   }
