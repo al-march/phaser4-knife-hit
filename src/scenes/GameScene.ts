@@ -76,6 +76,7 @@ export class GameScene extends Phaser.Scene {
     switch (result) {
       case "STICK":
         this.cameras.main.shake(50, 0.02);
+        this.knife.setStuck(true);
         return true;
       case "EXPLODE":
         this.nextLevel();

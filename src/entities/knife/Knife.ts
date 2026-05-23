@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 
 export class Knife extends Phaser.GameObjects.Sprite {
   private initTween?: Phaser.Tweens.Tween;
+  // Воткнут ли нож в цель
+  private stuck = false;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y, 'knife');
@@ -27,6 +29,11 @@ export class Knife extends Phaser.GameObjects.Sprite {
     return new Promise(onComplete => {
       this.scene.tweens.add({
         targets: this,
+        onUpdate: () => {
+          if (!this.stuck) {
+            this.createGhost();
+          }
+        },
         duration,
         x,
         y,
@@ -51,6 +58,26 @@ export class Knife extends Phaser.GameObjects.Sprite {
         x,
         onComplete
       });
+    });
+  }
+
+  setStuck(stuck: boolean) {
+    this.stuck = stuck;
+  }
+
+  private createGhost() {
+    const ghost = this.scene.add.sprite(this.x, this.y, 'knife');
+
+    ghost.rotation = this.rotation;
+    ghost.alpha = 0.2;
+    ghost.setScale(0.7);
+    ghost.setTint(0x000000);
+
+    this.scene.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      duration: 100,
+      onComplete: () => ghost.destroy()
     });
   }
 }
