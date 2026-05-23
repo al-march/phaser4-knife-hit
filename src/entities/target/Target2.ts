@@ -1,11 +1,11 @@
 import { Target } from "./Target";
 
 export class Target2 extends Target {
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(scene: Phaser.Scene, x: number, y: number, health: number) {
     super(scene, x, y, {
       texture: 'target2',
       shardsTextures: ['target2_1', 'target2_2', 'target2_3'],
-      health: 8
+      health
     });
   }
 

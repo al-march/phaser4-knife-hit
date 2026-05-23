@@ -1,0 +1,27 @@
+.knifesBar {
+    display: flex;
+    flex-direction: column-reverse;
+    padding: 12px;
+    width: fit-content;
+}
+
+.knife {
+    height: 24px;
+    transform: rotate(-45deg);
+    transition: all 0.3s ease;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+    opacity: 0.9;
+}
+
+.active {
+    color: #ffffff;
+    filter: drop-shadow(0 0 8px #a0f0ff);
+    transform: scale(1.05);
+}
+
+.used {
+    color: #333333;
+    filter: grayscale(100%) brightness(0.6);
+    opacity: 0.6;
+    transform: scale(0.95);
+}

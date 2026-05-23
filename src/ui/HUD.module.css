@@ -1,0 +1,14 @@
+.leftBottom {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+}
+
+.top {
+    position: absolute;
+    top: 10px;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}

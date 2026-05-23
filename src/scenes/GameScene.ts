@@ -4,12 +4,35 @@ import { Knife } from "../entities/knife/Knife";
 import { Target1 } from "../entities/target/Target1";
 import { Target2 } from "../entities/target/Target2";
 import { Target3 } from "../entities/target/Target3";
+import { useGameStore } from "../store/game.store";
 
 const TARGETS = [
   Target1,
   Target2,
   Target3,
 ] as const;
+
+type AvailableTarget = typeof TARGETS[number];
+
+type LevelConfig = {
+  Target: AvailableTarget;
+  knifes: number;
+}
+
+const LEVELS: LevelConfig[] = [
+  {
+    Target: Target1,
+    knifes: 5,
+  },
+  {
+    Target: Target2,
+    knifes: 7,
+  },
+  {
+    Target: Target3,
+    knifes: 10
+  }
+];
 
 export class GameScene extends Phaser.Scene {
   target!: Target;
@@ -21,10 +44,6 @@ export class GameScene extends Phaser.Scene {
 
   constructor() {
     super('GameScene');
-  }
-
-  get currentTarget() {
-    return TARGETS[this.level] ?? TARGETS[0];
   }
 
   get throwTarget(): Phaser.Math.Vector2 {
@@ -44,26 +63,27 @@ export class GameScene extends Phaser.Scene {
     // т.к. при рестарте сцены значение может остаться старым
     this.canThrow = true;
     this.level = 0;
+    this.start();
 
-    this.prepareTarget();
-    this.prepareKnife();
+    useGameStore.getState().setTotalLevels(LEVELS.length)
+    this.input.on('pointerdown', () => this.throw());
+  }
 
-    this.input.on('pointerdown', () => {
-      if (this.canThrow) {
-        this.canThrow = false;
+  throw() {
+    if (this.canThrow) {
+      this.canThrow = false;
 
-        this.knife.throw(this.throwTarget)
-          .then(() => this.stickKnife())
-          .then((success) => {
-            if (success) {
-              this.canThrow = true;
-              this.prepareKnife();
-            } else {
-              this.scene.restart();
-            }
-          });
-      }
-    });
+      this.knife.throw(this.throwTarget)
+        .then(() => this.stickKnife())
+        .then((success) => {
+          if (success) {
+            this.canThrow = true;
+            this.prepareKnife();
+          } else {
+            this.scene.restart();
+          }
+        });
+    }
   }
 
   /**
@@ -71,16 +91,15 @@ export class GameScene extends Phaser.Scene {
    * Вернет true если все ОК, в противном случае нож попал на другой нож
    */
   async stickKnife(): Promise<boolean> {
+    useGameStore.getState().useKnife();
     const result = await this.target.stickKnife(this.knife);
 
     switch (result) {
       case "STICK":
         this.cameras.main.shake(50, 0.02);
-        this.knife.setStuck(true);
         return true;
       case "EXPLODE":
         this.nextLevel();
-        this.prepareTarget();
         return true;
       case "RICOCHET":
         this.level = 0;
@@ -106,10 +125,10 @@ export class GameScene extends Phaser.Scene {
   /**
    * Создаем новую цель
    */
-  prepareTarget() {
+  prepareTarget(Target: AvailableTarget, knifes: number) {
     const { width, height } = this.scale;
     // target в центре, чуть выше к верхней части экрана
-    this.target = new this.currentTarget(this, width * 0.5, height * 0.35);
+    this.target = new Target(this, width * 0.5, height * 0.35, knifes);
   }
 
   /**
@@ -126,5 +145,13 @@ export class GameScene extends Phaser.Scene {
     if (this.level > TARGETS.length - 1) {
       this.level = 0;
     }
+    this.start();
+  }
+
+  start() {
+    const { Target, knifes } = LEVELS[this.level];
+    this.prepareKnife();
+    this.prepareTarget(Target, knifes);
+    useGameStore.getState().startLevel(this.level, knifes);
   }
 }

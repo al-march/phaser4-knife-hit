@@ -6,6 +6,10 @@ body {
     height: 100%;
 }
 
+* {
+    box-sizing: border-box;
+}
+
 body {
     display: flex;
     justify-content: center;
@@ -17,12 +21,24 @@ body {
 }
 
 #app {
+    position: relative;
     display: flex;
     justify-content: center;
     align-items: center;
 
+    width: fit-content;
+    height: 100%;
+}
+
+#ui {
+    position: absolute;
+    left: 0;
+    top: 0;
     width: 100%;
     height: 100%;
+    user-select: none;
+    pointer-events: none;
+    color: #fff;
 }
 
 canvas {
